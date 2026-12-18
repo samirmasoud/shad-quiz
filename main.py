@@ -15,15 +15,20 @@ def home():
 
 @app.get("/auth-source")
 def auth_source():
+    from maxrubika.core.cipher import Cipher
+
     result = {}
 
-    for name in ["start", "send_code", "sign_in"]:
-        method = getattr(Shad, name, None)
+    methods = {
+        "create_keys": Cipher.create_keys,
+        "get_string_session": Shad.get_string_session,
+        "constructor": Shad.__init__
+    }
 
-        if method:
-            try:
-                result[name] = inspect.getsource(method)
-            except Exception as e:
-                result[name] = str(e)
+    for name, method in methods.items():
+        try:
+            result[name] = inspect.getsource(method)
+        except Exception as e:
+            result[name] = str(e)
 
     return result
