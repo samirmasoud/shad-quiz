@@ -1,0 +1,163 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>آزمون‌ساز شاد</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 20px;
+  background: #101827;
+  color: white;
+  font-family: Tahoma, sans-serif;
+}
+main {
+  max-width: 430px;
+  margin: 25px auto;
+  padding: 22px;
+  background: #1e293b;
+  border-radius: 16px;
+}
+h2 { text-align: center; }
+label {
+  display: block;
+  margin-top: 16px;
+}
+input, button {
+  width: 100%;
+  padding: 13px;
+  margin-top: 8px;
+  border-radius: 9px;
+  font-size: 16px;
+}
+input {
+  background: #0f172a;
+  border: 1px solid #475569;
+  color: white;
+}
+button {
+  background: #2563eb;
+  border: none;
+  color: white;
+  cursor: pointer;
+}
+button:disabled { opacity: .5; }
+#result {
+  margin-top: 18px;
+  padding: 13px;
+  background: #0f172a;
+  border-radius: 9px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+<h2>آزمون‌ساز شاد</h2>
+
+<label>کلید مدیریتی</label>
+<input id="admin" type="password"
+       placeholder="ADMIN_KEY" autocomplete="off">
+
+<section id="login">
+  <label>شماره تلفن شاد</label>
+  <input id="phone" type="tel"
+         placeholder="09123456789">
+
+  <button id="send">درخواست کد ورود</button>
+</section>
+
+<section id="verify" class="hidden">
+  <label>کد تأیید دریافتی</label>
+  <input id="code" inputmode="numeric"
+         placeholder="کد ورود">
+
+  <button id="confirm">تأیید کد</button>
+</section>
+
+<div id="result">آماده استفاده</div>
+</main>
+
+<script>
+const admin = document.getElementById("admin");
+const result = document.getElementById("result");
+const send = document.getElementById("send");
+const confirmBtn = document.getElementById("confirm");
+
+async function requestApi(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-admin-key": admin.value
+    },
+    body: JSON.stringify(body)
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.detail || "خطای سرور");
+  }
+
+  return data;
+}
+
+send.onclick = async () => {
+  if (!admin.value || !document.getElementById("phone").value) {
+    result.textContent = "کلید مدیریتی و شماره تلفن را وارد کن.";
+    return;
+  }
+
+  send.disabled = true;
+  result.textContent = "در حال درخواست کد...";
+
+  try {
+    const data = await requestApi("/auth/send-code", {
+      phone: document.getElementById("phone").value
+    });
+
+    result.textContent = JSON.stringify(data, null, 2);
+
+    if (data.status === "code_sent") {
+      document.getElementById("verify").classList.remove("hidden");
+      result.textContent = "درخواست کد ثبت شد. اگر کد دریافت کردی، آن را وارد کن.";
+    } else if (data.status === "pass_key_required") {
+      result.textContent = "حساب به رمز دومرحله‌ای نیاز دارد. فعلاً این مرحله در برنامه پیاده‌سازی نشده است.";
+    }
+  } catch (error) {
+    result.textContent = "خطا: " + error.message;
+  } finally {
+    send.disabled = false;
+  }
+};
+
+confirmBtn.onclick = async () => {
+  const code = document.getElementById("code").value;
+
+  if (!code) {
+    result.textContent = "کد تأیید را وارد کن.";
+    return;
+  }
+
+  confirmBtn.disabled = true;
+  result.textContent = "در حال بررسی کد...";
+
+  try {
+    const data = await requestApi("/auth/verify-code", { code });
+    result.textContent = JSON.stringify(data, null, 2);
+  } catch (error) {
+    result.textContent = "خطا: " + error.message;
+  } finally {
+    confirmBtn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
