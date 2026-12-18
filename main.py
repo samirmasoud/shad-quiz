@@ -13,32 +13,17 @@ def home():
         "library": "installed"
     }
 
-@app.get("/auth-diagnostic")
-def auth_diagnostic():
-    names = [
-        "connect",
-        "start",
-        "close",
-        "disconnect",
-        "register_device",
-        "get_public_key",
-        "generate_key",
-        "get_string_session",
-        "send_code",
-        "sign_in"
-    ]
-
+@app.get("/auth-source")
+def auth_source():
     result = {}
 
-    for name in names:
+    for name in ["start", "send_code", "sign_in"]:
         method = getattr(Shad, name, None)
 
         if method:
-            result[name] = {
-                "signature": str(inspect.signature(method)),
-                "documentation": inspect.getdoc(method)
-            }
-        else:
-            result[name] = "not available"
+            try:
+                result[name] = inspect.getsource(method)
+            except Exception as e:
+                result[name] = str(e)
 
     return result
