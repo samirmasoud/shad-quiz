@@ -16,31 +16,29 @@ def home():
 @app.get("/auth-source")
 def auth_source():
     import inspect
-    import maxrubika
+    import importlib
+
+    module_name = "maxrubika.client.core.session"
+    module = importlib.import_module(module_name)
 
     result = {}
 
-    result["messenger_methods"] = [
-        name for name, obj in inspect.getmembers(maxrubika.Messenger)
-        if name in ["request", "connect", "start"]
-    ]
+    for name, cls in inspect.getmembers(module, inspect.isclass):
+        if cls.__module__ == module_name:
+            result[name] = {
+                "signature": str(inspect.signature(cls)),
+                "methods": {}
+            }
 
-    try:
-        from maxrubika.client.core.cipher import Cipher
+            for method_name, method in inspect.getmembers(cls):
+                if method_name in ["insert", "information", "save", "load"]:
+                    if callable(method):
+                        try:
+                            result[name]["methods"][method_name] = {
+                                "signature": str(inspect.signature(method)),
+                                "source": inspect.getsource(method)
+                            }
+                        except Exception as e:
+                            result[name]["methods"][method_name] = str(e)
 
-        result["cipher"] = {
-            "create_keys": inspect.getsource(Cipher.create_keys),
-            "decrypt": inspect.getsource(Cipher.decrypt_RSA_OAEP)
-        }
-    except Exception as e:
-        result["cipher_error"] = str(e)
-
-    try:
-        result["request_source"] = inspect.getsource(
-            getattr(maxrubika.Messenger, "request")
-        )
-    except Exception as e:
-        result["request_error"] = str(e)
-
-    
     return result
