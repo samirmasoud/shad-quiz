@@ -17,23 +17,29 @@ def home():
 def auth_source():
     import inspect
     import maxrubika
-    from maxrubika.client.core.cipher import Cipher
 
     result = {}
 
-    targets = {
-        "request": maxrubika.Messenger.request,
-        "cipher_create_keys": Cipher.create_keys,
-        "cipher_decrypt": Cipher.decrypt_RSA_OAEP
-    }
+    result["messenger_methods"] = [
+        name for name, obj in inspect.getmembers(maxrubika.Messenger)
+        if name in ["request", "connect", "start"]
+    ]
 
-    for name, obj in targets.items():
-        try:
-            result[name] = {
-                "signature": str(inspect.signature(obj)),
-                "source": inspect.getsource(obj)
-            }
-        except Exception as e:
-            result[name] = str(e)
+    try:
+        from maxrubika.client.core.cipher import Cipher
+
+        result["cipher"] = {
+            "create_keys": inspect.getsource(Cipher.create_keys),
+            "decrypt": inspect.getsource(Cipher.decrypt_RSA_OAEP)
+        }
+    except Exception as e:
+        result["cipher_error"] = str(e)
+
+    try:
+        result["request_source"] = inspect.getsource(
+            getattr(maxrubika.Messenger, "request")
+        )
+    except Exception as e:
+        result["request_error"] = str(e)
 
     return result
