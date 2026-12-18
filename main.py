@@ -2,6 +2,9 @@
 import os
 import re
 import hmac
+import time
+import aiohttp
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
@@ -197,3 +200,55 @@ async def verify_login_code(
     except Exception as e:
         print("VERIFY CODE ERROR:", repr(e))
         raise HTTPException(500, "خطا در تکمیل ورود")
+@app.get("/network-check")
+async def network_check(
+    x_admin_key: str = Header(None)
+):
+    check_admin(x_admin_key)
+
+    url = "https://shgetdcmess.iranlms.ir/"
+    started = time.perf_counter()
+
+    try:
+        timeout = aiohttp.ClientTimeout(total=15)
+
+        async with aiohttp.ClientSession(
+            timeout=timeout
+        ) as session:
+            async with session.get(url) as response:
+                result = {
+                    "status": response.status,
+                    "elapsed_seconds": round(
+                        time.perf_counter() - started, 2
+                    ),
+                    "content_type": response.headers.get(
+                        "Content-Type"
+                    )
+                }
+
+                try:
+                    data = await response.json(
+                        content_type=None
+                    )
+                    api_list = data.get(
+                        "data", {}
+                    ).get("API", {})
+
+                    result["api_servers"] = [
+                        urlsplit(x).hostname
+                        for x in api_list.values()
+                        if isinstance(x, str)
+                    ]
+                except Exception:
+                    result["json_received"] = False
+
+                return result
+
+    except Exception as e:
+        return {
+            "status": "connection_failed",
+            "error_type": type(e).__name__,
+            "elapsed_seconds": round(
+                time.perf_counter() - started, 2
+            )
+        }
