@@ -16,22 +16,30 @@ def home():
 @app.get("/auth-source")
 def auth_source():
     import inspect
-    from maxrubika.client.base.send_code import send_code
-    from maxrubika.client.base.sign_in import sign_in
-    from maxrubika.client.base.connect import connect
+    import importlib
 
-    methods = {
-        "send_code": send_code,
-        "sign_in": sign_in,
-        "connect": connect
-    }
+    modules = [
+        "maxrubika.client.base.send_code",
+        "maxrubika.client.base.sign_in",
+        "maxrubika.client.base.connect"
+    ]
 
     result = {}
 
-    for name, method in methods.items():
+    for module_name in modules:
         try:
-            result[name] = inspect.getsource(method)
+            module = importlib.import_module(module_name)
+            result[module_name] = {
+                "functions": [
+                    name for name, obj in inspect.getmembers(module)
+                    if inspect.isfunction(obj)
+                ],
+                "classes": [
+                    name for name, obj in inspect.getmembers(module)
+                    if inspect.isclass(obj)
+                ]
+            }
         except Exception as e:
-            result[name] = "ERROR: " + str(e)
+            result[module_name] = str(e)
 
     return result
