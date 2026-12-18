@@ -15,20 +15,16 @@ def home():
 
 @app.get("/auth-source")
 def auth_source():
-    from maxrubika.core.cipher import Cipher
+    import maxrubika
+    import pkgutil
 
-    result = {}
-
-    methods = {
-        "create_keys": Cipher.create_keys,
-        "get_string_session": Shad.get_string_session,
-        "constructor": Shad.__init__
+    return {
+        "package_file": maxrubika.__file__,
+        "modules": [
+            item.name
+            for item in pkgutil.walk_packages(
+                maxrubika.__path__,
+                maxrubika.__name__ + "."
+            )
+        ]
     }
-
-    for name, method in methods.items():
-        try:
-            result[name] = inspect.getsource(method)
-        except Exception as e:
-            result[name] = str(e)
-
-    return result
