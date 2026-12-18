@@ -29,16 +29,14 @@ def auth_source():
     for module_name in modules:
         try:
             module = importlib.import_module(module_name)
-            result[module_name] = {
-                "functions": [
-                    name for name, obj in inspect.getmembers(module)
-                    if inspect.isfunction(obj)
-                ],
-                "classes": [
-                    name for name, obj in inspect.getmembers(module)
-                    if inspect.isclass(obj)
-                ]
-            }
+
+            for name, cls in inspect.getmembers(module, inspect.isclass):
+                if cls.__module__ == module_name:
+                    result[name] = {
+                        "signature": str(inspect.signature(cls)),
+                        "source": inspect.getsource(cls)
+                    }
+
         except Exception as e:
             result[module_name] = str(e)
 
