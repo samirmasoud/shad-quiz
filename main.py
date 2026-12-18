@@ -2,9 +2,10 @@
 import os
 import re
 import hmac
+import socket
+import ssl
 import time
-import aiohttp
-from urllib.parse import urlsplit
+import asyncio
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
@@ -46,6 +47,7 @@ def normalize_phone(phone):
 
     if phone.startswith("00"):
         phone = phone[2:]
+
     if phone.startswith("0"):
         phone = "98" + phone[1:]
     elif phone.startswith("9") and not phone.startswith("98"):
@@ -65,6 +67,95 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "running"}
+
+
+@app.get("/network-check")
+async def network_check(
+    x_admin_key: str = Header(None)
+):
+    check_admin(x_admin_key)
+
+    host = "shgetdcmess.iranlms.ir"
+    result = {"host": host}
+
+    # DNS
+    try:
+        start = time.perf_counter()
+
+        addresses = await asyncio.to_thread(
+            socket.getaddrinfo, host, 443
+        )
+
+        result["dns"] = {
+            "status": "ok",
+            "ips": list(set(
+                x[4][0] for x in addresses
+            )),
+            "seconds": round(
+                time.perf_counter() - start, 2
+            )
+        }
+
+    except Exception as e:
+        result["dns"] = {
+            "status": "failed",
+            "error": type(e).__name__
+        }
+        return result
+
+    # TCP
+    try:
+        start = time.perf_counter()
+
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, 443),
+            timeout=10
+        )
+
+        result["tcp"] = {
+            "status": "ok",
+            "seconds": round(
+                time.perf_counter() - start, 2
+            )
+        }
+
+        # TLS
+        try:
+            start = time.perf_counter()
+
+            context = ssl.create_default_context()
+
+            await asyncio.wait_for(
+                writer.start_tls(
+                    context,
+                    server_hostname=host
+                ),
+                timeout=10
+            )
+
+            result["tls"] = {
+                "status": "ok",
+                "seconds": round(
+                    time.perf_counter() - start, 2
+                )
+            }
+
+        except Exception as e:
+            result["tls"] = {
+                "status": "failed",
+                "error": type(e).__name__
+            }
+
+        writer.close()
+        await writer.wait_closed()
+
+    except Exception as e:
+        result["tcp"] = {
+            "status": "failed",
+            "error": type(e).__name__
+        }
+
+    return result
 
 
 @app.post("/auth/send-code")
@@ -97,13 +188,17 @@ async def send_login_code(
                 "client": client,
                 "phone": phone
             }
+
             return {
                 "status": "pass_key_required",
                 "message": "رمز دومرحله‌ای لازم است"
             }
 
         if status != "OK":
-            raise HTTPException(400, "ارسال کد موفق نبود")
+            raise HTTPException(
+                400,
+                "ارسال کد موفق نبود"
+            )
 
         public_key, private_key = Cipher.create_keys()
 
@@ -124,9 +219,13 @@ async def send_login_code(
 
     except HTTPException:
         raise
+
     except Exception as e:
         print("SEND CODE ERROR:", repr(e))
-        raise HTTPException(500, "خطا در درخواست کد ورود")
+        raise HTTPException(
+            500,
+            "خطا در درخواست کد ورود"
+        )
 
 
 @app.post("/auth/verify-code")
@@ -157,7 +256,10 @@ async def verify_login_code(
         status = get_value(result, "status")
 
         if status != "OK":
-            raise HTTPException(400, "کد تأیید پذیرفته نشد")
+            raise HTTPException(
+                400,
+                "کد تأیید پذیرفته نشد"
+            )
 
         auth = Cipher.decrypt_RSA_OAEP(
             state["private_key"],
@@ -173,7 +275,9 @@ async def verify_login_code(
         from Crypto.Signature import pkcs1_15
 
         client.import_key = pkcs1_15.new(
-            RSA.import_key(client.private_key.encode())
+            RSA.import_key(
+                client.private_key.encode()
+            )
         )
 
         client.session.insert(
@@ -184,7 +288,10 @@ async def verify_login_code(
             private_key=client.private_key
         )
 
-        device_model = os.path.basename(client.session_name)
+        device_model = os.path.basename(
+            client.session_name
+        )
+
         await client.register_device(device_model)
         await client.get_me()
 
@@ -197,58 +304,10 @@ async def verify_login_code(
 
     except HTTPException:
         raise
+
     except Exception as e:
         print("VERIFY CODE ERROR:", repr(e))
-        raise HTTPException(500, "خطا در تکمیل ورود")
-@app.get("/network-check")
-async def network_check(
-    x_admin_key: str = Header(None)
-):
-    check_admin(x_admin_key)
-
-    url = "https://shgetdcmess.iranlms.ir/"
-    started = time.perf_counter()
-
-    try:
-        timeout = aiohttp.ClientTimeout(total=15)
-
-        async with aiohttp.ClientSession(
-            timeout=timeout
-        ) as session:
-            async with session.get(url) as response:
-                result = {
-                    "status": response.status,
-                    "elapsed_seconds": round(
-                        time.perf_counter() - started, 2
-                    ),
-                    "content_type": response.headers.get(
-                        "Content-Type"
-                    )
-                }
-
-                try:
-                    data = await response.json(
-                        content_type=None
-                    )
-                    api_list = data.get(
-                        "data", {}
-                    ).get("API", {})
-
-                    result["api_servers"] = [
-                        urlsplit(x).hostname
-                        for x in api_list.values()
-                        if isinstance(x, str)
-                    ]
-                except Exception:
-                    result["json_received"] = False
-
-                return result
-
-    except Exception as e:
-        return {
-            "status": "connection_failed",
-            "error_type": type(e).__name__,
-            "elapsed_seconds": round(
-                time.perf_counter() - started, 2
-            )
-        }
+        raise HTTPException(
+            500,
+            "خطا در تکمیل ورود"
+        )
