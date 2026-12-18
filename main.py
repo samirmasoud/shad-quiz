@@ -1,21 +1,27 @@
+
 from fastapi import FastAPI
+from maxrubika import Shad
+import inspect
 
 app = FastAPI()
-
-try:
-    from maxrubika import Shad
-    library_status = "installed"
-except Exception as e:
-    library_status = str(e)
 
 @app.get("/")
 def home():
     return {
         "project": "Shad Quiz",
         "status": "running",
-        "maxrubika": library_status
+        "library": "installed"
     }
 
-@app.get("/health")
-def health():
-    return {"status": "ok"}
+@app.get("/diagnostic")
+def diagnostic():
+    try:
+        method = getattr(Shad, "send_quiz")
+        return {
+            "shad_class": "available",
+            "send_quiz": "available",
+            "signature": str(inspect.signature(method)),
+            "documentation": inspect.getdoc(method)
+        }
+    except Exception as e:
+        return {"error": str(e)}
