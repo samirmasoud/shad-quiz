@@ -16,15 +16,17 @@ def home():
 @app.get("/auth-source")
 def auth_source():
     import inspect
-    from maxrubika.client.core.cipher import Cipher
-
-    result = {}
+    from maxrubika.client.base.send_code import send_code
+    from maxrubika.client.base.sign_in import sign_in
+    from maxrubika.client.base.connect import connect
 
     methods = {
-        "create_keys": Cipher.create_keys,
-        "get_string_session": Shad.get_string_session,
-        "constructor": Shad.__init__
+        "send_code": send_code,
+        "sign_in": sign_in,
+        "connect": connect
     }
+
+    result = {}
 
     for name, method in methods.items():
         try:
