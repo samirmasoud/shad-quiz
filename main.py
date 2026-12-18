@@ -4,7 +4,7 @@ import re
 import hmac
 
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from maxrubika import Shad
 from maxrubika.client.core.cipher import Cipher
@@ -54,115 +54,14 @@ def normalize_phone(phone):
     return phone
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/")
 def home():
-    return """
-<!DOCTYPE html>
-<html lang="fa" dir="rtl">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ورود شاد | آزمون ساز</title>
-<style>
-body {
-  font-family: Tahoma, sans-serif;
-  background: #101827;
-  color: #fff;
-  padding: 20px;
-}
-main {
-  max-width: 420px;
-  margin: 30px auto;
-  background: #1e293b;
-  padding: 22px;
-  border-radius: 16px;
-}
-input, button {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 13px;
-  margin: 9px 0;
-  border-radius: 9px;
-  border: 1px solid #475569;
-  font-size: 16px;
-}
-input {
-  background: #0f172a;
-  color: white;
-}
-button {
-  background: #2563eb;
-  color: white;
-  border: 0;
-}
-#result {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  background: #0f172a;
-  padding: 12px;
-  border-radius: 9px;
-}
-small {
-  color: #cbd5e1;
-}
-</style>
-</head>
-<body>
-<main>
-<h2>ورود به شاد</h2>
-<p>برای شروع، شماره تلفن حساب شاد را وارد کن.</p>
+    return FileResponse("index.html")
 
-<form id="loginForm">
-<label>کلید مدیریتی</label>
-<input id="admin" type="password" required>
 
-<label>شماره تلفن</label>
-<input id="phone" type="tel" placeholder="09123456789" required>
-
-<label>رمز دومرحله‌ای (در صورت نیاز)</label>
-<input id="passkey" type="password">
-
-<button type="submit">درخواست کد ورود</button>
-</form>
-
-<p id="result">آماده درخواست</p>
-<small>اطلاعات فقط برای درخواست فعلی استفاده می‌شود.</small>
-</main>
-
-<script>
-document.getElementById("loginForm").onsubmit = async function(e) {
-  e.preventDefault();
-
-  const result = document.getElementById("result");
-  result.textContent = "در حال ارسال درخواست...";
-
-  try {
-    const response = await fetch("/auth/send-code", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-admin-key": document.getElementById("admin").value
-      },
-      body: JSON.stringify({
-        phone: document.getElementById("phone").value,
-        pass_key: document.getElementById("passkey").value || null
-      })
-    });
-
-    const data = await response.json();
-
-    result.textContent =
-      "کد وضعیت HTTP: " + response.status +
-      "\\nپاسخ سرور:\\n" + JSON.stringify(data, null, 2);
-
-  } catch (error) {
-    result.textContent = "خطای ارتباط: " + error.message;
-  }
-};
-</script>
-</body>
-</html>
-"""
+@app.get("/health")
+def health():
+    return {"status": "running"}
 
 
 @app.post("/auth/send-code")
@@ -171,7 +70,6 @@ async def send_login_code(
     x_admin_key: str = Header(None)
 ):
     check_admin(x_admin_key)
-
     phone = normalize_phone(data.phone)
 
     try:
@@ -196,17 +94,13 @@ async def send_login_code(
                 "client": client,
                 "phone": phone
             }
-
             return {
                 "status": "pass_key_required",
                 "message": "رمز دومرحله‌ای لازم است"
             }
 
         if status != "OK":
-            raise HTTPException(
-                400,
-                "ارسال کد موفق نبود"
-            )
+            raise HTTPException(400, "ارسال کد موفق نبود")
 
         public_key, private_key = Cipher.create_keys()
 
@@ -222,16 +116,14 @@ async def send_login_code(
 
         return {
             "status": "code_sent",
-            "message": "کد تأیید درخواست شد"
+            "message": "درخواست کد ورود ثبت شد"
         }
 
     except HTTPException:
         raise
-    except Exception:
-        raise HTTPException(
-            500,
-            "خطا در درخواست کد ورود"
-        )
+    except Exception as e:
+        print("SEND CODE ERROR:", repr(e))
+        raise HTTPException(500, "خطا در درخواست کد ورود")
 
 
 @app.post("/auth/verify-code")
@@ -246,7 +138,7 @@ async def verify_login_code(
     if not state or not state.get("phone_code_hash"):
         raise HTTPException(
             400,
-            "ابتدا باید کد ورود درخواست شود"
+            "ابتدا باید درخواست کد ورود موفق باشد"
         )
 
     client = state["client"]
@@ -262,10 +154,7 @@ async def verify_login_code(
         status = get_value(result, "status")
 
         if status != "OK":
-            raise HTTPException(
-                400,
-                "کد تأیید نامعتبر است"
-            )
+            raise HTTPException(400, "کد تأیید پذیرفته نشد")
 
         auth = Cipher.decrypt_RSA_OAEP(
             state["private_key"],
@@ -285,10 +174,10 @@ async def verify_login_code(
         )
 
         client.session.insert(
-            auth=client.auth,
-            guid=client.guid,
-            user_agent=client.user_agent,
             phone_number=state["phone"],
+            auth=client.auth,
+            guid=get_value(result, "user_guid"),
+            user_agent=client.user_agent,
             private_key=client.private_key
         )
 
@@ -300,17 +189,11 @@ async def verify_login_code(
 
         return {
             "status": "logged_in",
-            "message": "ورود موفق بود و نشست ذخیره شد"
+            "message": "ورود تکمیل شد"
         }
 
     except HTTPException:
         raise
-    except Exception:
-        raise HTTPException(
-            500,
-            "خطا در تکمیل ورود"
-        )
-</script>
-</body>
-</html>
-"""
+    except Exception as e:
+        print("VERIFY CODE ERROR:", repr(e))
+        raise HTTPException(500, "خطا در تکمیل ورود")
