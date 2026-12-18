@@ -16,26 +16,29 @@ def home():
 @app.get("/auth-diagnostic")
 def auth_diagnostic():
     names = [
-        "send_code",
-        "sign_in",
+        "connect",
+        "start",
+        "close",
+        "disconnect",
+        "register_device",
+        "get_public_key",
+        "generate_key",
         "get_string_session",
-        "get_me"
+        "send_code",
+        "sign_in"
     ]
 
-    result = {
-        "constructor": str(inspect.signature(Shad)),
-        "methods": {}
-    }
+    result = {}
 
     for name in names:
         method = getattr(Shad, name, None)
 
         if method:
-            result["methods"][name] = {
+            result[name] = {
                 "signature": str(inspect.signature(method)),
                 "documentation": inspect.getdoc(method)
             }
         else:
-            result["methods"][name] = "not available"
+            result[name] = "not available"
 
     return result
